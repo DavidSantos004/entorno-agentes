@@ -5,3 +5,4 @@ Una nota por feature o incidente: qué pasó, mediciones, decisiones y por qué.
 | Nota | Fecha | Qué fue |
 |---|---|---|
 | [F-001](F-001.md) | AAAA-MM-DD | Ejemplo: por qué todo endpoint valida el acceso al recurso que devuelve. |
+| [F-002](F-002.md) | AAAA-MM-DD | Ejemplo: la primera ola de agentes en paralelo y lo que dejó en reglas. |

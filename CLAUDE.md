@@ -17,6 +17,7 @@ Una frase. Stack en una línea. Enlace al repo.
 ## Convenciones
 
 1. Nada falla en silencio: una operación o reintenta o lo dice con el motivo. Un `catch {}` vacío es un bug.
+0. Commits en español, con el área (`fix(permisos): ...`), sin `Co-Authored-By` de asistentes ni claves ni archivos `.env` (lo bloquea el hook).
 2. Nada se borra sin vuelta atrás.
 3. Toda regla nueva lleva una prueba que FALLA con el código anterior.
 4. Lo que ya funciona en producción no se rediseña: antes de tocar algo, `git diff origin/produccion -- <archivo>`.
@@ -26,14 +27,14 @@ Una frase. Stack en una línea. Enlace al repo.
 - Medir antes de tocar: perfil en el navegador, `EXPLAIN` y conteo de consultas en la base.
 - Verificar en el navegador antes de decir "verificado": ver `/verificar`.
 - Investigar cómo lo resuelven los productos de referencia antes de diseñar algo que ya existe.
-- Al cerrar: nota en `docs/historia/`, regla en `.claude/rules/<area>.md`, como máximo una línea aquí.
+- Al cerrar: `/cerrar-cambio` (nota en `docs/historia/`, regla en `.claude/rules/<area>.md`, prueba que falla con el código anterior; como máximo una línea aquí).
 
 ## Varios agentes a la vez
 
-- Cada agente en su worktree, sacado de `desarrollo` y de vuelta a `desarrollo`.
+- Cada agente en su worktree (Orca por `orca.yaml`, o `git worktree`), sacado de `desarrollo` y de vuelta a `desarrollo`. Un revisor crítico (`/revisar`) por solicitud antes de unir.
 - Solo un agente verifica en el navegador a la vez; los demás se limitan a typecheck y pruebas.
 - Pruebas en primer plano con tiempo máximo. Nadie espera para siempre una respuesta.
-- Los bloqueos (push a ramas protegidas, merge de PR, escritura en producción) los pone el harness: `.claude/hooks/bloqueos.py`.
+- Los bloqueos (push a ramas protegidas, merge de PR, escritura en producción, commits con coautor bot o claves) los pone el harness: `.claude/hooks/bloqueos.py`. Detalle: `.claude/rules/varios-agentes.md`.
 
 ## Estructura de la documentación (obligatoria)
 

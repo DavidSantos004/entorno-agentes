@@ -26,7 +26,16 @@ def correr(comando, cwd='.'):
 def repo_en(rama):
     d = tempfile.mkdtemp()
     subprocess.run(['git', 'init', '-q', '-b', rama, d], check=True)
+    subprocess.run(['git', '-C', d, '-c', 'user.name=t', '-c', 'user.email=t@local.test',
+                    'commit', '-q', '--allow-empty', '-m', 'inicio'], check=True)
     return d
+
+
+def escribir(d, ruta, texto):
+    completa = os.path.join(d, ruta)
+    os.makedirs(os.path.dirname(completa), exist_ok=True)
+    with open(completa, 'w') as f:
+        f.write(texto)
 
 
 class Push(unittest.TestCase):
@@ -85,6 +94,40 @@ class Produccion(unittest.TestCase):
         self.assertIsNone(bloqueos.motivo(f"PGOPTIONS='-c default_transaction_read_only=on' psql -h {RDS} -d app -c 'select 1'"))
         self.assertIsNone(bloqueos.motivo('psql -h localhost -U app -d app -c "delete from items"'))
         self.assertIsNone(bloqueos.motivo('docker compose exec postgres psql -U app app -c "truncate items"'))
+
+
+class Commits(unittest.TestCase):
+    def test_coautor_bot_se_bloquea(self):
+        d = repo_en('desarrollo')
+        for c in ['git commit -m "fix: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"',
+                  'git commit -m "feat: y\n\nCo-authored-by: github-actions[bot] <x@users.noreply.github.com>"',
+                  'git commit -F msg.txt']:
+            escribir(d, 'msg.txt', 'docs: z\n\nCo-Authored-By: Copilot <copilot@github.com>\n')
+            self.assertIsNotNone(bloqueos.motivo(c, cwd=d), c)
+        self.assertEqual(correr('git commit -m "Co-Authored-By: Codex <bot@example.com>"', cwd=d).returncode, 2)
+
+    def test_coautor_persona_y_commit_normal_pasan(self):
+        d = repo_en('desarrollo')
+        escribir(d, 'src/a.ts', 'export const url = process.env.DATABASE_URL\n')
+        for c in ['git commit -m "fix(formularios): guardar al salir"',
+                  'git commit -m "feat: x" -m "Co-Authored-By: Ana Pérez <ana@empresa.com>"',
+                  'git commit -m "docs: regla nueva en .claude/rules/permisos.md"']:
+            self.assertIsNone(bloqueos.motivo(c, cwd=d), c)
+
+    def test_archivo_env_y_clave_escrita_se_bloquean(self):
+        d = repo_en('desarrollo')
+        escribir(d, 'backend/.env', 'DB=1\n')
+        self.assertIn('archivo .env', bloqueos.motivo('git add -A && git commit -m "x"', cwd=d))
+        d = repo_en('desarrollo')
+        escribir(d, 'src/config.ts', 'const key = "AKIAABCDEFGHIJKLMNOP"\n')
+        self.assertIn('clave', bloqueos.motivo('git commit -am "x"', cwd=d))
+        self.assertEqual(correr('git commit -m "x"', cwd=d).returncode, 2)
+
+    def test_env_example_y_lectura_del_entorno_pasan(self):
+        d = repo_en('desarrollo')
+        escribir(d, '.env.example', 'JWT_SECRET=cambia-esto-por-una-clave-larga\n')
+        escribir(d, 'src/db.ts', 'const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://localhost/app"\n')
+        self.assertIsNone(bloqueos.motivo('git commit -am "x"', cwd=d))
 
 
 class Entrada(unittest.TestCase):
