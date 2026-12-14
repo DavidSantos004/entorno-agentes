@@ -10,10 +10,13 @@ permissions), sin depender de que cada agente recuerde las reglas:
 - push a una rama protegida (o desde ella), y cualquier merge de PR;
 - escrituras a la base de producción: todo comando que la nombre tiene que ir con
   default_transaction_read_only=on y no puede volver a abrir la escritura;
-- commits con Co-Authored-By de un asistente o un bot (la autoría es de la persona);
-- commits que agregan archivos .env o una clave escrita: se revisa lo que cambió
-  respecto a HEAD, porque el hook corre ANTES del comando y un `git add -A &&
-  git commit` todavía no ha agregado nada.
+- commits con Co-Authored-By de un asistente o un bot, o cuyo mensaje nombre al
+  asistente o a su empresa (la autoría es de la persona; ver MENCION_AL_ASISTENTE);
+- commits que agregan archivos .env, una clave escrita o una contraseña escrita en
+  un archivo que nombra un correo real: se revisa lo que cambió respecto a HEAD,
+  porque el hook corre ANTES del comando y un `git add -A && git commit` todavía
+  no ha agregado nada. Mismos patrones que scripts/revisar-secretos.sh, que corre
+  también en CI sobre todo el repo.
 
 No lleva rutas personales: vale para cualquier máquina. Necesita python3 en el PATH
 (sin él el harness no bloquea nada). Pruebas: python3 .claude/hooks/test_bloqueos.py
@@ -30,19 +33,28 @@ RAMAS_PROTEGIDAS = {'integracion', 'produccion'}
 RAMA_DE_TRABAJO = 'desarrollo'
 BASE_DE_PRODUCCION = re.compile(r'rds\.amazonaws\.com|produccion\.ejemplo\.internal', re.I)
 ENV_PERMITIDOS = {'frontend/.env.example', '.env.example', 'env.example'}
+# Si el mensaje de un commit nombra al asistente o a su empresa, se bloquea. Pon None
+# para no bloquearlo. Las rutas del repo (.claude/, CLAUDE.md) no cuentan como mención.
+MENCION_AL_ASISTENTE = re.compile(r'\b(claude|anthropic|copilot|codex|chatgpt|gemini)\b', re.I)
 
 SOLO_LECTURA = re.compile(r'default_transaction_read_only\s*=\s*on', re.I)
 REABRE_ESCRITURA = re.compile(
     r'read\s+write|default_transaction_read_only\s*(=|to)\s*(off|false|0)|transaction_read_only\s*(=|to)\s*(off|false|0)', re.I)
 SEPARADORES = re.compile(r'&&|\|\||;|\||\n')
 COAUTOR_BOT = re.compile(
-    r'co-authored-by:[^\n]*(noreply@anthropic\.com|\[bot\]|github-actions|copilot|claude|codex|gemini|cursor|openai|assistant|agent)',
-    re.I)
+    r'co-authored-by:[^\n]*(noreply@anthropic\.com|\[bot\]|github-actions|copilot|claude|anthropic|codex|gemini|cursor|openai|'
+    r'chatgpt|devin|aider|windsurf|codeium|assistant|agent)', re.I)
 CLAVE = re.compile(
     r'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|'
     r'(AWS_SECRET_ACCESS_KEY|SMTP_PASS(WORD)?|JWT_SECRET|API_KEY|DATABASE_URL)\s*[:=]\s*["\']?[A-Za-z0-9+/_.:@-]{12,}')
-LECTURA_DEL_ENTORNO = re.compile(r'\$\{|process\.env|os\.environ|getenv')
-SIN_REVISAR = ('.claude/hooks/', 'docs/')
+LECTURA_DEL_ENTORNO = re.compile(r'\$\{|process\.env|os\.environ|getenv|configService|ConfigService')
+SIN_REVISAR = ('.claude/hooks/', 'docs/', 'scripts/revisar-secretos.sh')
+# Contraseña escrita entre comillas (password: "...", const PASSWORD = '...') en un archivo
+# que además nombra un correo que no es de un dominio de prueba: casi siempre es una cuenta real.
+CONTRASENA = re.compile(r'''(pass(word|wd)?|contrase(ñ|n)a)["']?\s*[:=]\s*["'][^"'\s]{4,}["']''', re.I)
+CORREO = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+CORREO_DE_PRUEBA = re.compile(r'@([A-Za-z0-9-]+\.)*(test|local|invalid|example|localhost)$|@(ejemplo|example|tudominio)\.[a-z.]+$', re.I)
+SIN_CONTRASENAS = re.compile(r'\.(spec|test)\.|package-lock\.json$')
 
 
 def segmentos(comando):
@@ -160,17 +172,33 @@ def claves_en_cambios(ruta):
                 texto = f.read(200_000)
         except OSError:
             continue
-        for linea in texto.splitlines():
+        lineas = texto.splitlines()
+        for linea in lineas:
             if CLAVE.search(linea) and not LECTURA_DEL_ENTORNO.search(linea):
                 hallados.append(f'{archivo} (parece una clave escrita)')
                 break
+        else:
+            if SIN_CONTRASENAS.search(archivo):
+                continue
+            con_clave = next((n for n, l in enumerate(lineas, 1) if CONTRASENA.search(l)), None)
+            if con_clave and any(not CORREO_DE_PRUEBA.search(c) for c in CORREO.findall(texto)):
+                hallados.append(f'{archivo}:{con_clave} (contraseña escrita junto a un correo real)')
     return hallados
+
+
+def menciona_al_asistente(texto):
+    if not MENCION_AL_ASISTENTE:
+        return False
+    limpio = re.sub(r'\.claude/|claude\.md', ' ', texto, flags=re.I)
+    return MENCION_AL_ASISTENTE.search(limpio) is not None
 
 
 def motivo_commit(comando, args, ruta, cwd):
     texto = mensaje_de_commit(comando, args, ruta or cwd)
     if COAUTOR_BOT.search(texto):
         return 'git commit con Co-Authored-By de un asistente o un bot: la autoría del commit es de la persona.'
+    if menciona_al_asistente(texto):
+        return 'El mensaje del commit nombra al asistente o a su empresa: describe el cambio por lo que hace; la autoría es de la persona.'
     hallados = claves_en_cambios(ruta or cwd)
     if hallados:
         return 'git commit con claves o archivos .env entre los cambios: ' + ', '.join(hallados) + '. Van en un .env local o en el gestor de secretos.'

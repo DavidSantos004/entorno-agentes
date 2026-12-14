@@ -20,15 +20,18 @@ Es la versión genérica de lo que uso en producción en una plataforma de gesti
 | `.claude/skills/verificar/` | Qué significa "verificado": typecheck honesto, pruebas, navegador y base de datos. Se invoca con `/verificar`. |
 | `.claude/skills/revisar/` | El papel del revisor crítico: qué buscar, qué correr y la forma del reporte. `/revisar`. |
 | `.claude/skills/cerrar-cambio/` | Lo que lleva el commit que cierra un cambio: nota de historia, regla y prueba que falla con el código anterior. `/cerrar-cambio`. |
-| `.claude/hooks/bloqueos.py` | Hook `PreToolUse` de Bash: bloquea push a ramas protegidas, merge de PR, escrituras a la base de producción, commits con `Co-Authored-By` de asistentes o bots, y commits con claves o archivos `.env`. |
-| `.claude/hooks/test_bloqueos.py` | 14 pruebas del hook: cada bloqueo bloquea y lo de todos los días pasa. |
+| `.claude/hooks/bloqueos.py` | Hook `PreToolUse` de Bash: bloquea push a ramas protegidas, merge de PR, escrituras a la base de producción, commits con `Co-Authored-By` o mención de asistentes, y commits con claves, archivos `.env` o una contraseña escrita junto a un correo real. |
+| `.claude/hooks/test_bloqueos.py` | 16 pruebas del hook: cada bloqueo bloquea y lo de todos los días pasa. |
+| `.claude/hooks/numero_historia.py` | Hook `PreToolUse` de Write y Bash: una nota de historia nueva no puede repetir el número de otra rama. 9 pruebas en `test_numero_historia.py`. |
 | `.claude/settings.json` | Conecta el hook y el aviso de topes al arrancar la sesión. Sin rutas personales. |
 | `orca.yaml` | Lo que Orca corre al crear cada worktree, y que el agente espere a que termine. |
 | `scripts/preparar-worktree.sh` | Copia los `.env` del repo principal e instala dependencias en el worktree nuevo. |
 | `scripts/revisar-claude-md.sh` | Avisa al abrir sesión si `CLAUDE.md` o una regla pasa del tope (200 líneas / 20.000 caracteres). |
+| `scripts/revisar-secretos.sh` | Busca claves, archivos `.env` y contraseñas con correo real en todo lo que sigue git (o con `--staged`, en el commit). Mismos patrones que el hook; corre en CI. |
+| `scripts/numero-de-historia.py` | El siguiente número libre de nota de historia mirando todas las ramas; con `--revisar BASE`, lo que corre el PR. |
 | `docs/orca/tarea.md`, `docs/orca/revision.md` | Plantillas del spec que recibe el agente que programa y el que revisa. |
 | `docs/historia/` | Una nota por feature o incidente; nunca se cargan solas. |
-| `.github/` | Plantilla de PR con las casillas del método y un workflow que corre las pruebas del hook. |
+| `.github/` | Plantilla de PR con las casillas del método y un workflow con cuatro trabajos: pruebas de los hooks y topes, claves fuera del repo, y notas de historia sin número repetido. |
 
 ## Requisitos
 
@@ -41,7 +44,8 @@ Es la versión genérica de lo que uso en producción en una plataforma de gesti
 ```bash
 git clone https://github.com/DavidSantos004/entorno-agentes.git
 cd entorno-agentes
-python3 .claude/hooks/test_bloqueos.py   # 14 pruebas, todas en verde
+python3 .claude/hooks/test_bloqueos.py   # 16 pruebas, todas en verde
+python3 .claude/hooks/test_numero_historia.py   # 9 más, con un repo de juguete de dos ramas
 claude                                    # al abrir, el hook de sesión dice que CLAUDE.md está dentro del tope
 ```
 
@@ -56,7 +60,7 @@ El comando no corre. Claude recibe: `BLOQUEADO por .claude/hooks/bloqueos.py: gi
 ## Llevarlo a tu repo
 
 1. Copia `CLAUDE.md`, `.claude/`, `orca.yaml`, `scripts/` y `docs/orca/` a la raíz de tu repo. Si ya tienes un `CLAUDE.md`, quédate con el tuyo y trae solo las secciones **Varios agentes a la vez** y **Estructura de la documentación**.
-2. En `.claude/hooks/bloqueos.py` cambia las cuatro constantes del principio: `RAMAS_PROTEGIDAS`, `RAMA_DE_TRABAJO`, `BASE_DE_PRODUCCION` y `ENV_PERMITIDOS`. Cambia los mismos nombres en `test_bloqueos.py` y corre las pruebas.
+2. En `.claude/hooks/bloqueos.py` cambia las constantes del principio: `RAMAS_PROTEGIDAS`, `RAMA_DE_TRABAJO`, `BASE_DE_PRODUCCION`, `ENV_PERMITIDOS` y, si no quieres bloquear commits que nombren al asistente, `MENCION_AL_ASISTENTE = None`. Cambia los mismos nombres en `test_bloqueos.py` y corre las pruebas. En `scripts/revisar-secretos.sh` ajusta `PERMITIDOS` con los mismos archivos.
 3. En `scripts/preparar-worktree.sh` ajusta `ARCHIVOS_ENV` y los comandos de instalación.
 4. En `.claude/skills/verificar/SKILL.md` pon los comandos reales de typecheck y pruebas de tu repo.
 5. Escribe un `.claude/rules/<area>.md` por área real del código, con sus `paths:`. Una frase por regla, citando la nota de historia que la justifica.
@@ -156,8 +160,9 @@ Pierdes el aviso automático de que un agente terminó y la vista de todas las t
 | Push a rama protegida o desde ella | `git push origin produccion`, `HEAD:integracion`, `+integracion`, `--all`, `git -C x push`, `git push` estando en `produccion` | push a `desarrollo` o a `agente/*` |
 | Merge de PR | `gh pr merge`, `gh api .../pulls/N/merge` | `gh pr view`, `gh pr create` |
 | Escritura en producción | cualquier comando que nombre la base de producción sin `default_transaction_read_only=on`, o que la reabra (`read write`, `= off`) | `psql` en solo lectura; la base local |
-| Coautor bot | `Co-Authored-By` de asistentes, `[bot]`, `github-actions`, Copilot | `Co-Authored-By` de una persona |
-| Claves en el commit | archivos `.env` nuevos o cambiados; `AKIA...`, claves privadas, `JWT_SECRET=valor` | `.env.example`; `process.env.X` |
+| Coautor o mención de asistente | `Co-Authored-By` de asistentes, `[bot]`, `github-actions`, Copilot; un mensaje que diga "lo arregló Claude" | `Co-Authored-By` de una persona; rutas como `.claude/rules/` o `CLAUDE.md` en el mensaje |
+| Claves en el commit | archivos `.env` nuevos o cambiados; `AKIA...`, claves privadas, `JWT_SECRET=valor`; `password: "..."` en un archivo que nombra `ana@empresa.com` | `.env.example`; `process.env.X`; contraseñas junto a correos `@local.test`; archivos `.spec`/`.test` |
+| Número de nota repetido (`numero_historia.py`) | `Write` o `cat > docs/historia/F-004.md` cuando otra rama ya tiene `F-004` | editar una nota que ya existe; el siguiente número libre |
 
 El último revisa lo que cambió respecto a `HEAD` y no el índice, porque el hook corre antes del comando y en `git add -A && git commit` todavía no hay nada agregado.
 
@@ -167,11 +172,20 @@ python3 .claude/hooks/test_bloqueos.py
 
 Un bloqueo nuevo lleva su prueba: un caso que bloquea, un caso cotidiano que pasa y una pasada por el programa entero con stdin y código de salida 2, que es como lo llama el harness.
 
+## Qué cambió y cuándo
+
+La plantilla sale del entorno que uso a diario, así que se actualiza cuando ese entorno aprende algo. Lo último:
+
+- **14-dic-2026.** Dos ramas tomaron el mismo número de nota de historia y chocaron al unir: el número ahora lo da `scripts/numero-de-historia.py` mirando todas las ramas, el hook `numero_historia.py` bloquea el repetido y el PR lo revisa (`docs/historia/F-003.md`). El hook de bloqueos también corta commits cuyo mensaje nombre al asistente y commits con una contraseña escrita junto a un correo real; `scripts/revisar-secretos.sh` aplica los mismos patrones a todo el repo en CI. El workflow pasó de uno a cuatro trabajos.
+- **3-dic-2026.** Orca: `orca.yaml`, preparación del worktree, plantillas de tarea y revisión, skills `/revisar` y `/cerrar-cambio`, guía de uso paso a paso.
+- **Nov-2026.** Primera versión: `CLAUDE.md` por capas, reglas por área, `/verificar` y el hook de bloqueos con pruebas.
+
 ## Lecciones que dejaron la plantilla así
 
 - **`CLAUDE.md` creció hasta 388.000 caracteres** y las reglas se perdían entre la narrativa (el tope de Claude Code es 150.000). De ahí las capas: contexto corto siempre, reglas por área con `paths:`, historia bajo demanda, procedimientos como skills, y un script que avisa al abrir sesión si algo pasa del tope.
 - **"Compila" no es "funciona"**, y "las pruebas pasan" tampoco si las escribió el mismo agente. Por eso `/verificar` exige navegador y base de datos, y `/revisar` exige que la prueba nueva falle con el código anterior.
 - **Las reglas en la memoria del agente se olvidan; las del harness no.** Antes de los hooks, el límite para dejar a un agente sin pedir permiso era la confianza. Ahora es el hook.
+- **Lo que elige cada agente por su cuenta, choca.** Un número de nota, un nombre de rama, un puerto: si dos agentes lo eligen mirando solo su copia, tarde o temprano coinciden. Lo que tenga que ser único lo da un guion que mira el estado de todos, y el hook lo exige.
 - **Escrito para cualquier máquina.** Nada de rutas personales en `settings.json` ni en los scripts (`$CLAUDE_PROJECT_DIR`, rutas relativas al repo); los mensajes de bloqueo dicen quién sí puede y a dónde va el PR. Así le sirve igual a un dev nuevo con sus propios agentes.
 
 ## Licencia

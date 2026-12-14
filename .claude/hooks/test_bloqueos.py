@@ -106,6 +106,21 @@ class Commits(unittest.TestCase):
             self.assertIsNotNone(bloqueos.motivo(c, cwd=d), c)
         self.assertEqual(correr('git commit -m "Co-Authored-By: Codex <bot@example.com>"', cwd=d).returncode, 2)
 
+    def test_mencion_al_asistente_se_bloquea_y_las_rutas_del_repo_pasan(self):
+        d = repo_en('desarrollo')
+        for c in ['git commit -m "fix: lo arregló Claude"', 'git commit -m "feat: x" -m "Generado con Copilot"']:
+            self.assertIsNotNone(bloqueos.motivo(c, cwd=d), c)
+        self.assertIsNone(bloqueos.motivo('git commit -m "docs: tope de CLAUDE.md y regla en .claude/rules/permisos.md"', cwd=d))
+
+    def test_contrasena_con_correo_real_se_bloquea_y_la_de_prueba_pasa(self):
+        d = repo_en('desarrollo')
+        escribir(d, 'scripts/crear-usuario.ts', 'const email = "ana@empresa.com"\nconst password = "Secreta2026"\n')
+        self.assertIn('contraseña', bloqueos.motivo('git commit -am "x"', cwd=d))
+        d = repo_en('desarrollo')
+        escribir(d, 'scripts/sembrar.ts', 'const email = "dev@local.test"\nconst password = "Secreta2026"\n')
+        escribir(d, 'src/a.spec.ts', 'const email = "ana@empresa.com"; const password = "Secreta2026"\n')
+        self.assertIsNone(bloqueos.motivo('git commit -am "x"', cwd=d))
+
     def test_coautor_persona_y_commit_normal_pasan(self):
         d = repo_en('desarrollo')
         escribir(d, 'src/a.ts', 'export const url = process.env.DATABASE_URL\n')

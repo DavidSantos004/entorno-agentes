@@ -1,14 +1,39 @@
+# Lo mismo que corre cada agente en su equipo, en GitHub: pruebas de los hooks, topes
+# del contexto, claves fuera del repo y notas de historia sin número repetido.
+# No usa secretos ni toca ninguna base; corre igual desde un fork.
 name: Pruebas del entorno
 on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
-  hook-y-topes:
+  hooks-y-topes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Pruebas del hook de bloqueos
         run: python3 .claude/hooks/test_bloqueos.py
+      - name: Pruebas del hook de número de historia
+        run: python3 .claude/hooks/test_numero_historia.py
       - name: CLAUDE.md y reglas dentro de los topes
         run: bash scripts/revisar-claude-md.sh
+  secretos:
+    name: Sin claves en el repositorio
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/revisar-secretos.sh
+  historia:
+    name: Notas de historia sin número repetido
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/numero-de-historia.py --revisar origin/${{ github.base_ref }}

@@ -17,7 +17,7 @@ Una frase. Stack en una línea. Enlace al repo.
 ## Convenciones
 
 1. Nada falla en silencio: una operación o reintenta o lo dice con el motivo. Un `catch {}` vacío es un bug.
-0. Commits en español, con el área (`fix(permisos): ...`), sin `Co-Authored-By` de asistentes ni claves ni archivos `.env` (lo bloquea el hook).
+0. Commits en español, con el área (`fix(permisos): ...`), sin `Co-Authored-By` ni mención de asistentes, sin claves ni archivos `.env` (lo bloquea el hook; `scripts/revisar-secretos.sh` lo revisa en CI).
 2. Nada se borra sin vuelta atrás.
 3. Toda regla nueva lleva una prueba que FALLA con el código anterior.
 4. Lo que ya funciona en producción no se rediseña: antes de tocar algo, `git diff origin/produccion -- <archivo>`.
@@ -35,6 +35,7 @@ Una frase. Stack en una línea. Enlace al repo.
 - Solo un agente verifica en el navegador a la vez; los demás se limitan a typecheck y pruebas.
 - Pruebas en primer plano con tiempo máximo. Nadie espera para siempre una respuesta.
 - Los bloqueos (push a ramas protegidas, merge de PR, escritura en producción, commits con coautor bot o claves) los pone el harness: `.claude/hooks/bloqueos.py`. Detalle: `.claude/rules/varios-agentes.md`.
+- El número de una nota de historia nueva lo da `python3 scripts/numero-de-historia.py` (mira todas las ramas); el hook `numero_historia.py` bloquea un número que ya usa otra rama.
 
 ## Estructura de la documentación (obligatoria)
 
