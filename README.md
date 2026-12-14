@@ -33,6 +33,18 @@ Es la versión genérica de lo que uso en producción en una plataforma de gesti
 | `docs/historia/` | Una nota por feature o incidente; nunca se cargan solas. |
 | `.github/` | Plantilla de PR con las casillas del método y un workflow con cuatro trabajos: pruebas de los hooks y topes, claves fuera del repo, y notas de historia sin número repetido. |
 
+## Guías por carpeta
+
+Cada carpeta tiene su README con el detalle de lo que contiene, por qué existe y cómo adaptarlo:
+
+- [`.claude/`](.claude/README.md): los tres mecanismos (instrucciones, procedimientos, bloqueos) y `settings.json` línea por línea.
+  - [`.claude/hooks/`](.claude/hooks/README.md): los cinco bloqueos de `bloqueos.py` y el hook de número de historia, con cómo añadir uno.
+  - [`.claude/rules/`](.claude/rules/README.md): cómo se escribe una regla por área y cómo nace una.
+  - [`.claude/skills/`](.claude/skills/README.md): `/verificar`, `/revisar` y `/cerrar-cambio` paso a paso.
+- [`scripts/`](scripts/README.md): preparación del worktree, topes del contexto, revisor de secretos, número de historia.
+- [`docs/`](docs/README.md): historia bajo demanda y [plantillas de spec para Orca](docs/orca/README.md).
+- [`.github/`](.github/README.md): la plantilla de PR y los cuatro trabajos del workflow.
+
 ## Requisitos
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) y `python3` en el PATH (sin Python el hook no bloquea nada: Claude Code trata el error del hook como no bloqueante).
